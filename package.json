@@ -1,0 +1,15 @@
+{
+  "name": "moy-angliyskiy",
+  "private": true,
+  "version": "0.1.1",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/onest": "^6.0.2",
+    "esbuild": "^0.28.2",
+    "lucide-static": "^1.98.0"
+  }
+}
