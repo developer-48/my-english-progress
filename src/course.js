@@ -1,3 +1,5 @@
+import { additions } from './curriculum.js'
+import { practiceText } from './activities.js'
 // Stable ids are used in progress records. Append new content without reusing ids.
 export const levels = [
   ['A0', 'Первые шаги'],
@@ -43,7 +45,7 @@ lesson(
   'hello',
   'Привет и пока',
   'Поздороваемся и попрощаемся.',
-  'Hello!~Здравствуйте!~Можно сказать и другу, и незнакомому человеку. Примерно «хэло́у».|Hi!~Привет!~Короткое приветствие для друзей. Звучит примерно как «хай».|Bye!~Пока!~Так прощаются. Звучит примерно как «бай».',
+  'Hello!~Здравствуйте!~Можно сказать и другу, и незнакомому человеку.|Hi!~Привет!~Короткое приветствие для друзей.|Bye!~Пока!~Так прощаются.',
   'Буквы и звуки|В слове Hi две буквы. Первая, H, звучит как лёгкий выдох. Вторая, i, здесь читается «ай». Заглавная H и маленькая h — одна буква.|___i!|Привет!|H|B|L',
   'Вы уходите. Попрощайтесь с другом.|Bye!|Пока!|2|При расставании говорят Bye. Hello и Hi используют при встрече.',
 )
@@ -59,7 +61,7 @@ lesson(
   'kind',
   'Вежливые слова',
   'Поблагодарим и ответим на благодарность.',
-  'Please.~Пожалуйста (при просьбе).~Добавьте в конце просьбы. Звучит примерно как «плиз».|Thank you!~Спасибо!~Для первого звука слегка высуньте кончик языка между зубами и выдохните.|You’re welcome!~Не за что!~Ответ на благодарность. Звучит примерно как «йор уэ́лкэм».|Sorry!~Извините!~Так можно извиниться за небольшую оплошность.',
+  'Please.~Пожалуйста (при просьбе).~Добавьте в конце просьбы.|Thank you!~Спасибо!~Для первого звука слегка высуньте кончик языка между зубами и выдохните.|You’re welcome!~Не за что!~Ответ на благодарность.|Sorry!~Извините!~Так можно извиниться за небольшую оплошность.',
   'Слова в устойчивой фразе|Thank — «благодарить», you — «тебя» или «вас». Вместе они означают «спасибо». Порядок слов важен.|Thank ___!|Спасибо!|you|I|am',
   'Вы помогли человеку. Ответьте на его благодарность.|Thank you!|Спасибо!|2|На благодарность отвечают You’re welcome. Please добавляют к просьбе.',
 )
@@ -67,7 +69,7 @@ lesson(
   'mood',
   'Как дела?',
   'Спросим о настроении и ответим.',
-  'How are you?~Как дела?~Спросите после приветствия.|I’m fine, thanks.~У меня всё хорошо, спасибо.~I’m — короткое I am. Звучит примерно как «айм».|I’m tired.~Я устал.~Tired значит «уставший». Фраза подходит и женщине.|And you?~А у вас?~Так можно задать тот же вопрос в ответ.',
+  'How are you?~Как дела?~Спросите после приветствия.|I’m fine, thanks.~У меня всё хорошо, спасибо.~I’m — короткое I am.|I’m tired.~Я устал.~Tired значит «уставший». Фраза подходит и женщине.|And you?~А у вас?~Так можно задать тот же вопрос в ответ.',
   'Как сказать о себе|После I am или I’m можно назвать своё состояние. Например, fine — «в порядке», tired — «уставший». Отдельное слово для «мужского» или «женского» рода не нужно.|I ___ tired.|Я устал.|am|you|is',
   'Скажите, что у вас всё хорошо, и поблагодарите.|How are you?|Как дела?|1|I’m fine описывает самочувствие, а thanks означает «спасибо».',
 )
@@ -191,7 +193,7 @@ lesson(
   'number',
   'От одного до пяти',
   'Назовём количество и сделаем заказ.',
-  'One~Один~Звучит примерно как «уан».|Two~Два~Буква w здесь не звучит.|Three~Три~Начните со звука th, как в thank you.|Four~Четыре~Похоже на «фор».|Five~Пять~Буква i здесь звучит как «ай».',
+  'One~Один~Для первого звука округлите губы.|Two~Два~Буква w здесь не звучит.|Three~Три~Для th слегка высуньте кончик языка между зубами и выдохните. Затем сразу произнесите «ри».|Four~Четыре~В конце не раскатывайте звук r.|Five~Пять~Буква i здесь звучит как «ай».',
   'Один и несколько|Book — «книга». Когда предметов несколько, к названию часто добавляют -s. Одна книга — one book, две книги — two books.|Two ___|Две книги|books|book|a book',
   'У вас три билета. Назовите число.|How many tickets?|Сколько билетов?|2|Three означает «три».',
 )
@@ -199,7 +201,7 @@ lesson(
   'more',
   'От шести до десяти',
   'Поймём номер комнаты или автобуса.',
-  'Six~Шесть~Последний звук — «кс».|Seven~Семь~Ударение на первом слоге.|Eight~Восемь~Звучит примерно как «эйт».|Nine~Девять~Звучит примерно как «найн».|Ten~Десять~Короткий гласный между t и n.',
+  'Six~Шесть~Последний звук — «кс».|Seven~Семь~Ударение на первом слоге.|Eight~Восемь~Буквы gh здесь не произносятся.|Nine~Девять~Буква e в конце не читается.|Ten~Десять~Короткий гласный между t и n.',
   'Порядок слов и номер|Если называем номер автобуса, сначала говорим bus — «автобус», затем число. Если считаем автобусы, сначала называем число.|Bus ___|Автобус номер восемь|eight|six|ten',
   'Назовите номер своей комнаты. У вас комната 7.|What room number?|Какой номер комнаты?|1|Seven — семь.',
 )
@@ -583,6 +585,69 @@ lesson(
   null,
   'Вы освобождаете номер и хотите оформить выезд.|How can I help you today?|Чем я могу вам помочь?|0|Check out — выезд, check in — заселение.',
 )
+// Content is ordered by stable lesson anchors, never by a saved numeric position.
+function practice(lines) {
+  const [en, ru, contrast] = lines[0].split('|')
+  const [phrase, translation, ...wrong] = lines[1].split('|')
+  const [text, question, answer, ...others] = lines[2].split('|')
+  const key = phrase.match(/\[([^\]]+)\]/)[1]
+  return {
+    model: { en, ru, contrast },
+    transfer: {
+      gap: phrase.replace('[' + key + ']', '___'),
+      full: phrase.replace(/[\[\]]/g, ''),
+      translation,
+      answer: key,
+      wrong,
+    },
+    story: { text, question, answer, wrong: others },
+  }
+}
+const blocks = (text) =>
+  text.trim()
+    ? text
+        .trim()
+        .split(/\n\s*\n/)
+        .map((b) => b.split('\n'))
+    : []
+for (const [id, ...lines] of blocks(practiceText)) {
+  Object.assign(
+    lessons.find((l) => l.id === id),
+    practice(lines),
+  )
+}
+for (const [after, title, icon, data] of additions) {
+  const anchor = units.find((u) => u.items.some((l) => l.id === after))
+  unit(anchor.level, title, icon)
+  for (const [header, words, scene, ...lines] of blocks(data)) {
+    const [id, name, topic, explain] = header.split('|')
+    const extra = practice(lines)
+    const t = extra.transfer
+    const reply = Number(scene.split('|')[3])
+    const why = words.split('|')[reply].split('~')[2]
+    lesson(
+      id,
+      name,
+      topic + '.',
+      words,
+      [topic, explain, t.gap, t.translation, t.answer, ...t.wrong].join('|'),
+      scene + '|' + why,
+    )
+    const current = lessons.at(-1)
+    Object.assign(current, extra)
+    current.sample = current.terms[0]
+  }
+  const created = units.pop()
+  units.splice(units.indexOf(anchor) + 1, 0, created)
+}
+lessons.length = 0
+units.forEach((u, index) => {
+  u.id = u.items[0].id
+  for (const l of u.items) {
+    l.unit = index
+    lessons.push(l)
+  }
+})
 export const byId = Object.fromEntries(lessons.map((l) => [l.id, l]))
 // Each stage has three items. Two correct answers allow the next stage.
 export const placement = [

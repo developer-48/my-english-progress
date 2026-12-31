@@ -1821,7 +1821,7 @@ nav .selected,
     height: 30px;
   }
   .grid .between h2,
-  .block h2 {
+  .block:not(.workcard) h2 {
     font-size: 19px;
   }
 }
@@ -1949,4 +1949,302 @@ nav .selected,
   margin-top: 8px;
   color: var(--bad);
   font-size: 14px;
+}
+/* Pronunciation and in-lesson review */
+.reading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 450;
+  letter-spacing: normal;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.approx {
+  color: var(--blue);
+  font-weight: 600;
+}
+.ipa {
+  font-family: system-ui, sans-serif;
+  font-weight: 400;
+}
+.focus .reading {
+  font-size: 18px;
+  margin-top: 12px;
+}
+.wordlink .reading,
+.tip .reading,
+.dialogue .reading,
+.feedback .reading {
+  justify-content: flex-start;
+  font-size: 14px;
+}
+.audioError {
+  display: block;
+  margin-top: 12px;
+  color: var(--bad);
+  text-align: center;
+}
+.sound.waiting svg {
+  display: none;
+}
+.sound.waiting::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  flex: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sound.waiting::before {
+    animation: buffering 0.8s linear infinite;
+  }
+}
+@keyframes buffering {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.runBody .stick,
+.historyNav {
+  gap: 10px;
+}
+.stick .historyBack {
+  width: auto;
+  flex: none;
+  padding-inline: 16px;
+  gap: 5px;
+  font-size: 16px;
+}
+.historyNav {
+  display: flex;
+  align-items: center;
+  margin-top: 18px;
+}
+.historyNav .primary {
+  flex: 1;
+  padding-inline: 8px;
+  min-height: 48px;
+}
+.historyNav button:disabled {
+  opacity: 0.35;
+}
+.sheet .focus h2 {
+  font-size: 36px;
+}
+.sheet .focus h2.long {
+  font-size: 28px;
+}
+@media (max-width: 520px) {
+  .stick .historyBack {
+    padding-inline: 10px;
+    font-size: 15px;
+    gap: 2px;
+  }
+  .historyBack + .primary {
+    padding-inline: 10px;
+    gap: 6px;
+    font-size: 16px;
+  }
+  .historyBack:has(+ .self) {
+    width: 46px;
+  }
+  .historyBack:has(+ .self) span {
+    display: none;
+  }
+  .historyBack + .self {
+    gap: 8px;
+  }
+  .historyBack + .self button {
+    font-size: 14px;
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}
+
+.progressStrip {
+  display: block;
+  width: 100%;
+  margin: 14px 0;
+  padding: 16px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--shade);
+  border-radius: 20px;
+  text-align: left;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.35;
+}
+.progressStrip .bar {
+  display: block;
+  margin: 11px 0;
+  height: 7px;
+}
+.progressStrip .between:last-child {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.progressStrip svg {
+  color: var(--blue);
+}
+.goalHint,
+.examNote {
+  display: block;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.examNote {
+  padding: 0 0 10px;
+}
+.studyExample {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  text-align: left;
+}
+.studyExample > div {
+  flex: 1;
+  min-width: 0;
+}
+.studyExample strong {
+  display: block;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.studyExample small {
+  display: block;
+  margin-top: 4px;
+  font-size: 16px;
+}
+.studyExample .samplePlay {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+}
+.models .reading {
+  text-align: left;
+  margin: 9px 0 16px;
+}
+.models .reading + .studyExample {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.rule p {
+  margin: 0 0 20px;
+  line-height: 1.5;
+}
+.rule .tip {
+  margin-bottom: 0;
+}
+.passage {
+  background: var(--soft);
+  border-radius: 18px;
+  padding: 16px;
+}
+.passage p {
+  color: var(--text);
+  font-size: 21px;
+  text-align: left;
+  margin: 0 0 14px;
+  line-height: 1.5;
+}
+.passage .audioPair {
+  margin: 0;
+}
+.workcard .storyAsk,
+.workcard .writingPrompt {
+  font-size: 21px;
+  line-height: 1.35;
+  margin: 20px 0;
+}
+.writing {
+  background: var(--soft);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  width: 100%;
+  font-size: 19px;
+  color: var(--text);
+  min-height: 56px;
+  padding: 12px;
+}
+.writing:focus {
+  border-color: var(--blue);
+  outline: none;
+}
+.writingTools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 8px;
+  align-items: center;
+}
+.writingTools .link {
+  font-size: 15px;
+  margin: 0;
+}
+@media (max-width: 370px) {
+  .progressStrip {
+    padding: 14px;
+  }
+  .progressStrip .between:last-child {
+    font-size: 13px;
+  }
+  .studyExample strong {
+    font-size: 18px;
+  }
+  .passage {
+    padding: 12px;
+  }
+  .writingTools .link {
+    font-size: 14px;
+  }
+  .heroCopy .primary {
+    font-size: 15px;
+    padding-inline: 12px;
+    gap: 6px;
+  }
+}
+
+.conversation > strong {
+  display: block;
+  font-size: 19px;
+  line-height: 1.35;
+}
+.conversation p {
+  margin: 10px 0 16px;
+}
+.conversation summary {
+  color: var(--blue);
+  font-weight: 650;
+  cursor: pointer;
+  padding: 12px 0;
+}
+.conversation details {
+  border-top: 1px solid var(--line);
+}
+.conversation .models .reading {
+  display: flex;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.conversation details .models {
+  background: var(--soft);
+  border-radius: 16px;
+  padding: 12px;
+}
+.conversation details .reading:last-child {
+  margin-bottom: 0;
 }

@@ -33,7 +33,10 @@ const finish = (s, r, ok = true) => {
     const d = detail(q)
     assert(d.answer && d.sound)
     if (!isInfo(q)) {
-      if (q.type !== 'order') {
+      if (q.type === 'write') {
+        assert(d.parts.length)
+        assert.equal(d.parts.length, d.options.length)
+      } else if (q.type !== 'order') {
         assert(d.options.includes(d.answer))
         assert.equal(new Set(d.options).size, d.options.length)
       } else {
@@ -50,12 +53,12 @@ const finish = (s, r, ok = true) => {
   assert(limit, 'no infinite retry loop')
 }
 test('content integrity, unique ids, correct grammar and audio', () => {
-  assert.equal(lessons.length, 58)
+  assert.equal(lessons.length, 112)
   assert.equal(lessons.length, Object.keys(byId).length)
-  assert.equal(Object.keys(cards).length, 239)
-  assert.equal(lessons.filter((l) => l.level === 'A1').length, 32)
+  assert.equal(Object.keys(cards).length, 455)
+  assert.equal(lessons.filter((l) => l.level === 'A1').length, 68)
   const sounds = records()
-  assert.equal(Object.keys(sounds).length, 311)
+  assert.equal(Object.keys(sounds).length, 850)
   for (const file of Object.values(sounds)) {
     assert(existsSync('voices/' + file + '.mp3'))
     assert(statSync('voices/' + file + '.mp3').size > 2200)
@@ -78,8 +81,8 @@ test('content integrity, unique ids, correct grammar and audio', () => {
   )
 })
 for (const [mode, n] of [
-  ['full', 46],
-  ['talk', 40],
+  ['full', 100],
+  ['talk', 94],
   ['trip', 12],
 ]) {
   test('complete course in ' + mode, () => {
@@ -99,7 +102,7 @@ for (const [mode, n] of [
   })
 }
 test('all custom exercise combinations form a playable lesson', () => {
-  for (let mask = 0; mask < 128; mask++) {
+  for (let mask = 0; mask < 2 ** features.length; mask++) {
     const s = blank()
     s.mode = 'custom'
     s.custom.custom = { features: features.filter((f, i) => mask & (1 << i)).map((f) => f[0]) }
@@ -107,8 +110,9 @@ test('all custom exercise combinations form a playable lesson', () => {
       const l = byId[id],
         r = courseRun(s, l)
       assert(r.steps.length)
-      for (const f of ['listen', 'order', 'dialog', 'rule', 'speak'])
-        if (!profile(s).features.includes(f)) assert(!r.steps.find((q) => q.type === f))
+      for (const f of ['listen', 'order', 'dialog', 'rule', 'speak', 'write', 'text'])
+        if (!profile(s).features.includes(f))
+          assert(!r.steps.find((q) => q.type === (f === 'text' ? 'story' : f)))
       finish(s, r)
     }
   }
@@ -121,7 +125,7 @@ test('completed spoken course can be supplemented without repeating completed se
   const r = courseRun(s, byId.name)
   assert.deepEqual(
     r.steps.map((q) => q.type),
-    ['rule', 'gap', 'order'],
+    ['rule', 'gap', 'order', 'story', 'write'],
   )
   finish(s, r)
   assert(complete(s, byId.name))

@@ -1,3 +1,4 @@
+import { conversations } from './activities.js'
 import { levels, units, cards, byId, placement } from './course.js'
 import {
   features,
@@ -20,14 +21,26 @@ import {
   totals,
   learned,
   due,
+  reviewQueue,
   returning,
   complete,
-  next,
+  destination,
+  unitsInPlan,
+  checked,
+  checkKey,
+  unitReady,
+  inProgress,
+  examRun,
+  exampleFor,
+  checkWriting,
+  missingParts,
+  snapshotCredits,
   shuffle,
   task,
   courseRun,
   replan,
   practiceRun,
+  reviewItems,
   isInfo,
   mark,
   advance,
@@ -36,6 +49,8 @@ import {
 } from './engine.js'
 import { openStore, telegram, portable } from './store.js'
 import { brand, london } from './art.js'
+import { pronunciation } from './pronunciation.js'
+import { createPlayer } from './player.js'
 const root = document.querySelector('#app'),
   toast = document.querySelector('#toast')
 const $ = (q) => document.querySelector(q)
@@ -86,7 +101,7 @@ const plural = (n, one, two, many) =>
   ' ' +
   (n % 100 >= 11 && n % 100 <= 14 ? many : n % 10 === 1 ? one : n % 10 > 1 && n % 10 < 5 ? two : many)
 const pretty = (n) => plural(n, 'урок', 'урока', 'уроков')
-const bar = (n) => `<div class="bar"><i style="width:${Math.round(n * 100)}%"></i></div>`
+const bar = (n) => `<div class="bar"><i style="width:${Math.min(100, Math.round(n * 100))}%"></i></div>`
 const heading2 = (t, extra) => `<div class="between"><h2>${t}</h2>${extra || ''}</div>`
 const statusText = {
   local: 'Прогресс сохраняется в этом браузере',
@@ -113,8 +128,6 @@ let s,
   period = 7
 let runKey,
   toastTimer,
-  activeAudio,
-  playing = 0,
   lastAction = Date.now(),
   tickTime = Date.now(),
   currentDay = day()
@@ -205,15 +218,13 @@ const modeChip = () =>
 const description = (l) =>
   l.level === 'Trip'
     ? 'Ситуация ' + (path(s).indexOf(l) + 1)
-    : l.level + ' · Урок ' + (path(s).indexOf(l) + 1)
+    : l.level + ' · Урок ' + (planLessons(s).indexOf(l) + 1)
 function goalInfo() {
   const a = s.days[day()] || { answers: 0, seconds: 0, lessons: 0 }
   const k = s.goal.kind,
     n = s.goal.n
   const value = k === 'minutes' ? Math.floor(a.seconds / 60) : a[k]
-  const text =
-    k === 'lessons' && n === 1 ? 'урока' : k === 'lessons' ? 'уроков' : k === 'minutes' ? 'мин' : 'ответов'
-  return { value, n, text, ratio: Math.min(1, value / n) }
+  return { value, ratio: Math.min(1, value / n) }
 }
 function week(count = 7) {
   const dates = Array.from({ length: count }, (_, i) => day(i - count + 1))
@@ -227,42 +238,128 @@ function week(count = 7) {
     .join('')}</div>`
 }
 function goalBlock() {
-  const { value, n, text, ratio } = goalInfo()
+  const { value, ratio } = goalInfo()
+  const label = goalLabel({ ...s.goal, n: value })
+  const note = ratio === 1 ? 'Цель выполнена · ' + goalLabel(s.goal) : 'Цель на день · ' + goalLabel(s.goal)
+  const hint =
+    s.goal.kind === 'answers'
+      ? 'С учётом повторных попыток'
+      : s.goal.kind === 'lessons'
+        ? 'С учётом повторных прохождений'
+        : 'Время активных занятий'
   return block(
     '',
     heading2('Цель на день', round('goal', 'pencil', 'Изменить цель', 'bare')) +
-      `<div class="target"><div class="ring" style="--pct:${ratio * 100}%">${icon(ratio === 1 ? 'check' : 'target', 24)}</div><div><b>${value} из ${n} ${text}</b><small>${ratio === 1 ? 'Цель достигнута!' : 'Сегодня · ' + Math.round(ratio * 100) + '%'}</small></div></div>`,
+      `<div class="target"><div class="ring" style="--pct:${ratio * 100}%">${icon(ratio === 1 ? 'check' : 'target', 24)}</div><div><b>Сегодня · ${label}</b><small>${note}</small></div></div><small class="goalHint">${hint}</small>`,
     'targetblock',
   )
 }
+function progressStrip() {
+  const route = planLessons(s),
+    groups = unitsInPlan(s)
+  const count = route.filter((l) => complete(s, l)).length
+  const exams = groups.filter((u) => checked(s, u)).length
+  const { lesson, unit } = destination(s)
+  const current = unit || units[lesson?.unit]
+  const label = current
+    ? 'Раздел ' + (groups.indexOf(current) + 1) + ' · ' + current.title
+    : 'Все разделы пройдены'
+  return button(
+    'tab:course',
+    `<span class="between"><b>${label}</b>${icon('chevron-right', 18)}</span>
+    <span class="bar"><i style="width:${(100 * count) / route.length}%"></i></span>
+    <span class="between"><span>Уроки · ${count} из ${route.length}</span><span>Проверки · ${exams} из ${groups.length}</span></span>`,
+    'progressStrip',
+  )
+}
+const lessonStarted = (l) => {
+  const r = s.runs[s.mode + '-' + l.id]
+  return inProgress(r) && (!complete(s, l) || r.replay) ? r : null
+}
 function lessonRow(l) {
   const done = complete(s, l),
-    part = s.runs[s.mode + '-' + l.id]
+    part = lessonStarted(l)
+  const note = part
+    ? 'Продолжить · шаг ' + (part.i + 1)
+    : done
+      ? missingParts(s, l).length
+        ? 'Зачтено · дополнить по желанию'
+        : 'Пройдено · повторить'
+      : s.failed[s.mode + '-' + l.id]
+        ? 'Нужно закрепить · менее 50% верно'
+        : s.pendingRules[l.id]
+          ? 'Осталось закрепить правило'
+          : s.done[l.id]
+            ? 'Дополнить урок'
+            : l.goal
   return row(
     'lesson:' + l.id,
     done ? 'check' : part ? 'pause' : units[l.unit].icon,
     done ? 'mint' : part ? 'orange' : 'blue',
     l.title,
-    part?.needsReview
-      ? 'Нужно закрепить'
-      : part && !part.finished
-        ? 'Продолжить · шаг ' + (part.i + 1)
-        : done
-          ? 'Пройдено · повторить'
-          : s.done[l.id]
-            ? 'Дополнить урок'
-            : l.goal,
+    note,
   )
+}
+function examRow(u) {
+  const r = s.runs[checkKey(s, u)]
+  const status = checked(s, u)
+    ? 'Пройдено · повторить'
+    : inProgress(r)
+      ? 'Продолжить · вопрос ' + (r.i + 1)
+      : 'Для зачёта нужно 75% верных ответов'
+  return row(
+    'exam:' + u.id,
+    checked(s, u) ? 'check' : 'book-open-check',
+    checked(s, u) ? 'mint' : 'violet',
+    'Проверка раздела',
+    status,
+  )
+}
+function openUnit() {
+  const { lesson, unit } = destination(s)
+  return lessonUnit ?? lesson?.unit ?? (unit ? units.indexOf(unit) : planLessons(s)[0].unit)
 }
 function home() {
   const list = path(s),
-    l = byId[s.resume[s.mode]] || next(s),
-    r =
-      l && s.runs[s.mode + '-' + l.id] && !s.runs[s.mode + '-' + l.id].finished
-        ? s.runs[s.mode + '-' + l.id]
-        : null,
-    n = due(s).length
+    { lesson: l, unit: u } = destination(s)
+  const r = l ? lessonStarted(l) : u && inProgress(s.runs[checkKey(s, u)]) ? s.runs[checkKey(s, u)] : null
+  const n = reviewQueue(s).length
   const advanced = !travel(s) && s.start === 'A1'
+  const repeat = l && s.failed[s.mode + '-' + l.id]
+  const started = planLessons(s).some((x) => complete(s, x))
+  const badge = l ? description(l) : u ? 'Проверка раздела' : 'Все разделы пройдены'
+  const title = l ? l.title : u ? u.title : advanced ? 'Маршрут A1 завершён!' : 'Курс завершён!'
+  const subtitle = r
+    ? 'Шаг ' + (r.i + 1) + ' из ' + r.steps.length
+    : u
+      ? 'Уроки раздела пройдены. Для зачёта нужно 75% верных ответов.'
+      : repeat
+        ? 'Пока меньше 50% верно. Попробуем ещё раз.'
+        : l && s.pendingRules[l.id]
+          ? 'Осталось закрепить правило.'
+          : l
+            ? l.goal
+            : advanced
+              ? 'Основы A0 доступны в разделе «Курс».'
+              : 'Поддерживайте навыки в практике.'
+  const cta = l
+    ? primary(
+        'lesson:' + l.id,
+        r
+          ? 'Продолжить'
+          : repeat
+            ? 'Повторить урок'
+            : s.done[l.id]
+              ? 'Дополнить урок'
+              : started
+                ? 'Продолжить курс'
+                : 'Начать урок',
+        'play',
+      )
+    : u
+      ? primary('exam:' + u.id, r ? 'Продолжить' : 'Пройти проверку', 'play')
+      : primary('tab:practice', 'К практике')
+
   const plan = list.filter((x) => x !== l && !complete(s, x) && inPlan(s, x)).slice(0, 3)
   const blocks = {
     goal: goalBlock,
@@ -275,7 +372,7 @@ function home() {
           'rotate-ccw',
           'violet',
           n ? (returning(s) ? 'Вспомнить после перерыва' : 'Пора повторить') : 'Практика',
-          n ? plural(n, 'карточка', 'карточки', 'карточек') + ' сегодня' : 'Задания на слух и диалоги',
+          n ? plural(n, 'задание', 'задания', 'заданий') + ' сегодня' : 'Задания на слух и диалоги',
         ),
         'single',
       ),
@@ -289,9 +386,9 @@ function home() {
         : '',
   }
   return `<div class="dashboard"><div class="between pagehead"><h1>Сегодня</h1>${modeChip()}</div>
- <section class="hero"><div class="heroCopy"><span class="badge">${l ? description(l) : advanced ? 'Все уроки маршрута пройдены' : 'Все уроки пройдены'}</span><h2>${l ? l.title : advanced ? 'Маршрут A1 завершён!' : 'Курс завершён!'}</h2><p>${r ? 'Шаг ' + (r.i + 1) + ' из ' + r.steps.length : l ? l.goal : advanced ? 'Основы A0 доступны в разделе «Курс».' : 'Поддерживайте навыки в практике.'}</p>
- ${l ? primary('lesson:' + l.id, r ? 'Продолжить' : s.done[l.id] ? 'Дополнить урок' : 'Начать урок', 'play') : primary('tab:practice', 'К практике')}</div>
+ <section class="hero"><div class="heroCopy"><span class="badge">${badge}</span><h2>${esc(title)}</h2><p>${esc(subtitle)}</p>${cta}</div>
  <div class="heroPic">${london(true)}</div></section>
+ ${progressStrip()}
  ${guideLink()}
  ${travel(s) ? block('', row('tab:words', 'book-audio', 'orange', 'Разговорник', '48 фраз с озвучкой и поиском'), 'single quick') : ''}
  <div class="grid">${profile(s)
@@ -300,7 +397,7 @@ function home() {
 }
 function course() {
   const list = path(s)
-  const open = lessonUnit ?? next(s)?.unit ?? list[0].unit
+  const open = openUnit()
   const route = planLessons(s),
     advanced = route.length !== list.length
   const done = route.filter((l) => complete(s, l)).length
@@ -317,15 +414,24 @@ function course() {
        row(
          'unit:' + i,
          u.icon,
-         n === part.length ? 'mint' : ['blue', 'violet', 'mint', 'orange'][i % 4],
+         n === part.length && checked(s, u) ? 'mint' : ['blue', 'violet', 'mint', 'orange'][i % 4],
          u.title,
          (travel(s) ? '' : (inPlan(s, part[0]) ? u.level : 'A0 · дополнительно') + ' · ') +
            n +
            ' из ' +
-           part.length,
+           part.length +
+           (n === part.length ? (checked(s, u) ? ' · Проверка пройдена' : ' · Пройти проверку') : ''),
          icon(open === i ? 'chevron-up' : 'chevron-down'),
          'unit',
-       ) + (open === i ? '<div class="lessonlist">' + part.map(lessonRow).join('') + '</div>' : ''),
+       ) +
+         (open === i
+           ? '<div class="lessonlist">' +
+             part.map(lessonRow).join('') +
+             (n === part.length
+               ? examRow(u) + conversationButton(u, true)
+               : '<small class="examNote">Проверка откроется после всех уроков раздела.</small>') +
+             '</div>'
+           : ''),
        'unitBox',
      )
    })
@@ -337,10 +443,16 @@ const speakButton = (sentence, slow = false, caption = '', type = '') =>
     'sound:' + encodeURIComponent(sentence),
     icon(slow ? 'turtle' : 'volume-2', type === 'big' ? 28 : 20) + caption,
     'sound ' + type,
-    `data-speed="${slow ? '.72' : '1'}" aria-label="${caption || 'Послушать'}"`,
+    `data-speed="${slow ? '.72' : '1'}" aria-label="${caption || (slow ? 'Медленно' : 'Послушать')}"`,
   )
 const audioPair = (text) =>
   `<div class="audioPair">${speakButton(text, false, 'Слушать', 'listenBtn')}${speakButton(text, true, 'Медленно', 'slow')}</div>`
+function reading(text) {
+  const sounds = pronunciation(text)
+  if (!sounds) return ''
+  const hint = sounds.ru ? `<span class="approx">≈ ${esc(sounds.ru)}</span>` : ''
+  return `<span class="reading">${hint}<span class="ipa" lang="en-fonipa">/${esc(sounds.ipa)}/</span></span>`
+}
 function guide() {
   const sample = cards['hello-0']
   const origin = previous.at(-1)?.view
@@ -350,8 +462,7 @@ function guide() {
     home: 'К занятиям',
     welcome: 'Выбрать курс',
   }[origin]
-  const step = (title, body, extra = '') =>
-    `<li><div><h2>${title}</h2><p>${body}</p>${extra}</div></li>`
+  const step = (title, body, extra = '') => `<li><div><h2>${title}</h2><p>${body}</p>${extra}</div></li>`
   const question = (title, body) =>
     `<details><summary>${title}${icon('chevron-down', 18)}</summary><p>${body}</p></details>`
   const start = s.started
@@ -360,28 +471,61 @@ function guide() {
       ? 'Выберите «С грамматикой · от A1». Если хотите повторить основы, сначала нажмите «Начать с нуля». Затем на экране «Сегодня» нажмите «Начать урок».'
       : 'Впервые учите английский? Выберите «С нуля с грамматикой». На экране «Сегодня» нажмите «Начать урок».'
   return (
-    heading('Как заниматься', 'Научитесь знакомиться, заказывать еду и спрашивать дорогу. Объяснения на русском.') +
+    heading(
+      'Как заниматься',
+      'Научитесь знакомиться, заказывать еду и спрашивать дорогу. Объяснения на русском.',
+    ) +
     `<ol class="guideSteps block">
      ${step(s.started ? 'Откройте урок' : 'Выберите курс', start)}
      ${step(
        'Послушайте и повторите',
        'Нажмите «Слушать» и повторите вслух. Трудно разобрать слово? Нажмите «Медленно».',
-       `<div class="guideSample"><b lang="en">${esc(sample.en)}</b> ${esc(sample.ru)}<small>Примерно «хэло́у»</small>${audioPair(sample.sound)}</div>`,
+       `<div class="guideSample"><b lang="en">${esc(sample.en)}</b> ${esc(sample.ru)}${reading(sample.sound)}${audioPair(sample.sound)}</div>`,
      )}
-     ${step('Проверьте себя', 'В уроке нажмите «Дальше». Когда появится вопрос, выберите ответ. Если ошибётесь, увидите подсказку.')}
+     ${step('Проверьте себя', 'В уроке нажмите «Дальше». Выберите ответ или напишите фразу. Кнопка «Собрать из слов» поможет без клавиатуры. После последнего ответа откройте итоги и нажмите «Дальше» или «Пройти проверку». Если ошибётесь, увидите подсказку.')}
     </ol>` +
     primary('back', exit || 'Назад') +
     block(
       'Частые вопросы',
-      question('Как открыть уроки в Telegram?', 'Нажмите «Учиться» внизу чата или «Открыть приложение» в профиле бота. Если уже нажали «Старт», ждать сообщения не нужно. Все занятия проходят в приложении.') +
-        question('Какой курс выбрать?', '«С нуля с грамматикой» знакомит с буквами, словами и правилами. В разговорном курсе вы слушаете фразы и отвечаете собеседнику. Для путешествий есть курс «Английский в поездке» и разговорник с 48 фразами для 12 ситуаций.') +
-        question('Нужно ли проходить тест?', 'Нет. Если уже знаете несколько слов, нажмите «Определить уровень» при первом входе или «Проверить уровень» в настройках. Если сомневаетесь, выбирайте «Не знаю».') +
-        question('Как проверить произношение?', 'В задании «Скажите по-английски» произнесите фразу и нажмите «Сверить с образцом». Сравните с записью и выберите «Получилось» или «Ещё раз». Микрофон не нужен.') +
-        question('Где повторять слова и ошибки?', 'Откройте «Практику». Когда появятся задания с ошибками, выберите «Работа над ошибками». Результаты занятий можно посмотреть во вкладке «Прогресс».') +
-        question('Как сменить режим или поставить цель?', 'На экране «Сегодня» нажмите на название режима. Чтобы выбрать задания или установить цель на день, откройте настройки в правом верхнем углу.') +
-        question('Как продолжить с того же шага?', 'Нажмите крестик вверху урока. Чтобы вернуться, нажмите «Продолжить» на экране «Сегодня» в том же режиме. Прерванный урок также можно найти во вкладке «Курс».') +
-        question('Как перейти на другое устройство?', 'В Telegram откройте «Настройки» → «Мой прогресс». Дождитесь сообщения «Прогресс сохранён в Telegram» и откройте приложение на другом устройстве под тем же аккаунтом. В браузере сохраните копию в настройках и загрузите её на другом устройстве. Загрузка заменит текущий прогресс после подтверждения.') +
-        '<p class="storage" role="status">' + statusText[status] + '</p>',
+      question(
+        'Как продолжить после урока?',
+        'На экране «Сегодня» нажмите «Продолжить курс». Цель на день учитывает все попытки и не ограничивает занятия. Для зачёта урока нужно не меньше половины верных ответов и, в режиме с правилами, правильный ответ на проверку правила. После всех уроков раздела наберите 75% на проверке. Её можно пройти повторно.',
+      ) +
+        question(
+          'Как открыть уроки в Telegram?',
+          'Нажмите «Учиться» внизу чата или «Открыть приложение» в профиле бота. Если уже нажали «Старт», ждать сообщения не нужно. Все занятия проходят в приложении.',
+        ) +
+        question(
+          'Какой курс выбрать?',
+          'В режиме «С нуля с грамматикой» 100 уроков с примерами, чтением и письмом. После каждого раздела есть проверка. После неё можно ответить на две реплики своими словами и свериться с примером. В разговорном курсе вы слушаете фразы и отвечаете собеседнику. Для путешествий есть курс «Английский в поездке» и разговорник с 48 фразами для 12 ситуаций.',
+        ) +
+        question(
+          'Нужно ли проходить тест?',
+          'Нет. Если уже знаете несколько слов, нажмите «Определить уровень» при первом входе или «Проверить уровень» в настройках. Если сомневаетесь, выбирайте «Не знаю».',
+        ) +
+        question(
+          'Как проверить произношение?',
+          'Знак ≈ перед русскими буквами означает, что это приблизительное звучание. Между косыми чертами показана международная фонетическая транскрипция. Ориентируйтесь на запись. В задании «Скажите по-английски» произнесите фразу и нажмите «Сверить с образцом». Сравните с записью и выберите «Получилось» или «Ещё раз». Микрофон не нужен.',
+        ) +
+        question(
+          'Где повторять слова и ошибки?',
+          'В уроке нажмите «Назад», чтобы полистать пройденные слова и фразы. «К заданию» вернёт вас на тот же шаг. Для повторения после урока откройте «Практику». Когда появятся задания с ошибками, выберите «Работа над ошибками». Результаты занятий можно посмотреть во вкладке «Прогресс».',
+        ) +
+        question(
+          'Как сменить режим или поставить цель?',
+          'На экране «Сегодня» нажмите на название режима. Чтобы выбрать задания или установить цель на день, откройте настройки в правом верхнем углу.',
+        ) +
+        question(
+          'Как продолжить с того же шага?',
+          'Нажмите крестик вверху урока. Чтобы вернуться, нажмите «Продолжить» на экране «Сегодня» в том же режиме. Прерванный урок также можно найти во вкладке «Курс».',
+        ) +
+        question(
+          'Как перейти на другое устройство?',
+          'В Telegram откройте «Настройки» → «Мой прогресс». Дождитесь сообщения «Прогресс сохранён в Telegram» и откройте приложение на другом устройстве под тем же аккаунтом. В браузере сохраните копию в настройках и загрузите её на другом устройстве. Загрузка заменит текущий прогресс после подтверждения.',
+        ) +
+        '<p class="storage" role="status">' +
+        statusText[status] +
+        '</p>',
       'guideQuestions',
     )
   )
@@ -420,7 +564,7 @@ function wordList() {
         subset
           .map(
             (t) =>
-              `<div class="word">${speakButton(t.sound)}<div class="rowtext">${button('card:' + t.id, '<b lang="en">' + esc(t.en) + '</b><small>' + esc(t.ru) + '</small>', 'wordlink')}</div>${favButton(t.id)}</div>`,
+              `<div class="word">${speakButton(t.sound)}<div class="rowtext">${button('card:' + t.id, '<b lang="en">' + esc(t.en) + '</b>' + reading(t.sound) + '<small>' + esc(t.ru) + '</small>', 'wordlink')}</div>${favButton(t.id)}</div>`,
           )
           .join('') + (travel(s) ? link('lesson:' + l.id, 'Потренироваться') : ''),
       )
@@ -496,7 +640,7 @@ function grammar() {
   )
 }
 function practice() {
-  const n = due(s).length,
+  const n = reviewQueue(s).length,
     errors = reviewErrors(s).length
   return (
     heading('Практика', 'Выберите короткую тренировку.') +
@@ -508,7 +652,7 @@ function practice() {
             'rotate-ccw',
             'orange',
             'Время повторить',
-            plural(n, 'карточка', 'карточки', 'карточек'),
+            plural(n, 'задание', 'задания', 'заданий'),
           )
         : '') +
         (errors
@@ -539,6 +683,12 @@ function practice() {
         (active(s, 'rule') && !travel(s)
           ? row('drill:gap', 'book-open-check', 'orange', 'Грамматика', 'Вставьте пропущенное слово')
           : '') +
+        (active(s, 'text') && !travel(s)
+          ? row('drill:story', 'book-open', 'mint', 'Чтение', 'Короткие тексты и вопросы')
+          : '') +
+        (active(s, 'write') && !travel(s)
+          ? row('drill:write', 'pencil', 'violet', 'Письмо', 'Написать фразу по памяти')
+          : '') +
         (active(s, 'order')
           ? row('drill:order', 'blocks', 'blue', 'Собрать фразу', 'Поставьте слова по порядку')
           : '') +
@@ -563,11 +713,13 @@ function drill(k) {
     listen: 'На слух',
     dialog: 'Диалоги',
     gap: 'Грамматика',
+    story: 'Чтение',
+    write: 'Письмо',
     order: 'Собрать фразу',
     star: 'Избранное',
   }[k]
-  if (['due', 'star'].includes(k)) {
-    ids = k === 'due' ? due(s) : favoriteBatch(s, s.favorites.filter(valid))
+  if (k === 'star') {
+    ids = favoriteBatch(s, s.favorites.filter(valid))
     type = 'read'
   }
   if (k === 'speak') {
@@ -579,21 +731,26 @@ function drill(k) {
     ids = ids.filter((id) => ok(cards[id]))
     if (!ids.length) ids = list.flatMap((l) => l.terms.filter(ok).map((t) => t.id)).slice(0, 5)
   }
-  if (k === 'dialog' || k === 'gap') {
-    const candidates = list.filter((l) => (k === 'gap' ? !!l.grammar : !l.alphabet))
+  if (['dialog', 'gap', 'story', 'write'].includes(k)) {
+    const candidates = list.filter((l) => (k === 'dialog' ? !l.alphabet : !!l.grammar))
     const known = candidates.filter((l) => s.done[l.id] || l.terms.some((t) => s.words[t.id]))
     ids = shuffle(known.length ? known : candidates.slice(0, 3)).map((l) =>
-      k === 'gap' ? l.id : l.scene.reply.id,
+      k === 'dialog' ? l.scene.reply.id : l.id,
     )
   }
-  const selected = k === 'errors' ? reviewErrors(s).slice(0, 8) : ids.slice(0, 8).map((id) => ({ type, id }))
+  const selected =
+    k === 'due'
+      ? reviewQueue(s).slice(0, 8)
+      : k === 'errors'
+        ? reviewErrors(s).slice(0, 8)
+        : ids.slice(0, 8).map((id) => ({ type, id }))
   if (!selected.length) return message('Пока нет подходящих заданий')
   runKey = s.mode + '-practice-' + k
   const existing = s.runs[runKey]
   const staleStar = k === 'star' && existing?.steps.slice(existing.i).some((q) => !s.favorites.includes(q.id))
   const staleErrors =
     k === 'errors' && existing?.steps.slice(existing.i).some((q) => !s.mistakes[q.type + ':' + q.id])
-  if (!existing || existing.finished || staleStar || staleErrors) {
+  if (!inProgress(existing) || staleStar || staleErrors) {
     const run = practiceRun(
       title,
       selected.map((q) => task(q.type, q.id)),
@@ -621,6 +778,7 @@ function stats() {
     tiles = metrics.filter(([k]) => info[k] && on.includes(k))
   return (
     heading('Прогресс', 'Уроки выбранного маршрута, карточки текущего курса и активность во всех режимах.') +
+    (on.includes('lessons') ? progressStrip() : '') +
     (tiles.length
       ? '<div class="tiles">' +
         tiles
@@ -691,7 +849,7 @@ function settings() {
     ) +
     block(
       'Мой прогресс',
-      `<p class="storage">${statusText[status]}</p><small>Версия 0.1.2</small>` +
+      `<p class="storage">${statusText[status]}</p><small>Версия 0.2.0</small>` +
         row('export', 'download', 'blue', 'Сохранить копию', 'Файл с прогрессом и режимами') +
         row('import', 'upload', 'violet', 'Загрузить копию', 'Перенести прогресс из файла') +
         store.recovery
@@ -763,7 +921,7 @@ function config() {
     section(
       'features',
       'Виды заданий',
-      features.filter(([id]) => draft.track !== 'trip' || !['letters', 'rule'].includes(id)),
+      features.filter(([id]) => draft.track !== 'trip' || !['letters', 'rule', 'text', 'write'].includes(id)),
     ) +
     '<p class="note">Знакомство со словами и проверка перевода остаются в каждом уроке.</p>' +
     section('widgets', 'На главной', ordered, true) +
@@ -861,36 +1019,144 @@ function front(r) {
 function cardContent(t) {
   const letter = t.sound.length === 1
   const eg = letter ? t.tip.split(' ')[0] : ''
-  return `<div class="flash"><div class="between"><span class="badge">${letter ? 'Буква' : t.en.includes(' ') ? 'Фраза' : 'Слово'}</span>${favButton(t.id)}</div>
- <div class="focus"><h2 lang="en" class="${t.en.length > 19 ? 'long' : ''}">${esc(t.en)}</h2><p>${letter ? 'Название · ' : ''}${esc(t.ru)}</p></div>
+  return `<div class="flash"><div class="between"><span class="badge">${t.label || (letter ? 'Буква' : t.en.includes(' ') ? 'Фраза' : 'Слово')}</span>${t.id ? favButton(t.id) : ''}</div>
+ <div class="focus"><h2 lang="en" class="${t.en.length > 19 ? 'long' : ''}">${esc(t.en)}</h2>${reading(t.sound)}<p>${letter ? 'Название · ' : ''}${esc(t.ru)}</p></div>
  ${audioPair(t.sound)}
- <div class="tip">${icon('lightbulb', 21)}<span>${esc(t.tip)}</span>${letter ? speakButton(eg) : ''}</div>
+ <div class="tip">${icon('lightbulb', 21)}<span>${esc(t.tip)}${letter ? reading(eg) : ''}</span>${letter ? speakButton(eg) : ''}</div>
  </div>`
 }
+function showHistory(index) {
+  const r = currentRun()
+  const items = reviewItems(r)
+  const i = index ?? items.length - 1
+  if (!items[i]) return
+  const arrow = (n, direction, label) =>
+    button('history:' + n, icon(direction), 'round', `aria-label="${label}" ${items[n] ? '' : 'disabled'}`)
+  dialog = {
+    historyIndex: i,
+    title: `Пройденное · ${i + 1} из ${items.length}`,
+    content:
+      cardContent(items[i]) +
+      '<div class="historyNav">' +
+      (items.length > 1 ? arrow(i - 1, 'chevron-left', 'Предыдущая карточка') : '') +
+      primary('dismiss', r.finished ? 'К итогам' : 'К заданию', '') +
+      (items.length > 1 ? arrow(i + 1, 'chevron-right', 'Следующая карточка') : '') +
+      '</div>',
+  }
+  render(true)
+}
+function conversationButton(u, inline = false) {
+  if (!checked(s, u) || !active(s, 'dialog') || !(active(s, 'speak') || active(s, 'write'))) return ''
+  const label = u.id === 'abc0' ? 'Проверить чтение' : 'Ответить своими словами'
+  return inline
+    ? row('conversation:' + u.id, 'messages-square', 'mint', label, 'Две реплики для самопроверки')
+    : button('conversation:' + u.id, icon('messages-square') + label, 'soft')
+}
+function conversation(id) {
+  const [first, second, prompt] = conversations[id]
+  const speak = active(s, 'speak'),
+    write = active(s, 'write')
+  const how = speak
+    ? write
+      ? 'Ответьте вслух или запишите обе фразы на бумаге.'
+      : 'Ответьте вслух на обе реплики.'
+    : 'Запишите обе фразы на бумаге.'
+  const line = (en, ru, sound = en) =>
+    `<div class="studyExample"><div><strong lang="en">${esc(en)}</strong><small>${esc(ru)}</small></div>${speakButton(sound, false, '', 'samplePlay')}${speakButton(sound, true, '', 'samplePlay')}</div>${reading(sound)}`
+  const scene = [byId[first].scene, byId[second].scene]
+  const ask = scene.map((a) => line(a.line, a.meaning)).join('')
+  const answers = scene.map(({ reply: t }) => line(t.en, t.ru, t.sound)).join('')
+  modal(
+    'Самопроверка',
+    `<div class="conversation">
+    <strong>${esc(prompt)}</strong><p>${how} Баллы за это задание не начисляются.</p>
+    <div class="models">${ask}</div>
+    <details><summary>Посмотреть пример ответа</summary><div class="models">${answers}</div><p>${id === 'abc0' ? 'Сравните названия букв и звуки в словах.' : 'Проверьте, ответили ли вы на обе реплики. Можно использовать другие слова.'}</p></details>
+    </div>` + primary('dismiss', 'Готово', 'check'),
+  )
+}
+
 function finish(r) {
-  const l = byId[r.lesson],
-    other = next(s)
+  const review = button('history', icon('book-open') + 'Посмотреть пройденное', 'soft')
+  const l = byId[r.lesson]
+  const { lesson: other, unit: upcoming } = destination(s)
+  const section = units.find((u) => u.id === r.exam)
+  const action = upcoming
+    ? primary('exam:' + upcoming.id, 'Проверка · ' + upcoming.title)
+    : other
+      ? primary('lesson:' + other.id, 'Дальше · ' + other.title)
+      : primary('tab:home', 'На главную')
+  const homeLink = link('tab:home', 'На главную')
+  const stats = `<p>${esc(r.title)} · ${r.right} из ${r.count} верно</p>`
+  const mistakes = errorTasks(r).some((q) => s.mistakes[q.type + ':' + q.id])
+  const redo = mistakes ? button('redo', icon('rotate-ccw') + 'Разобрать ошибки', 'soft') : ''
+  const result = (title, body, buttons, ok = true) =>
+    front(r) +
+    `<div class="finish">${mini(ok ? 'party-popper' : 'book-open', ok ? 'mint' : 'violet', 36)}
+    <h1>${title}</h1>${stats}${body}${buttons}</div>`
+  if (section) {
+    if (!r.passed)
+      return result(
+        'Давайте закрепим',
+        '<p>Для зачёта нужно хотя бы ' +
+          r.pass +
+          ' из ' +
+          r.count +
+          '. ' +
+          (checked(s, section) ? 'Предыдущий зачёт сохранён.' : 'Пройденные уроки сохранены.') +
+          '</p>',
+        primary('exam:' + section.id, 'Повторить проверку', 'rotate-ccw') + redo + review + homeLink,
+        false,
+      )
+    const nextLevel = other && section.level === 'A0' && other.level === 'A1'
+    const caption = other
+      ? (nextLevel ? 'Следующий уровень · ' + other.level + ' · ' : 'Следующий раздел · ') +
+        units[other.unit].title
+      : upcoming
+        ? 'Следующая проверка · ' + upcoming.title
+        : 'Все уроки и проверки этого маршрута пройдены.'
+    return result(
+      other || upcoming ? 'Раздел пройден!' : 'Курс завершён!',
+      '<p>' + caption + '</p>',
+      action +
+        conversationButton(section) +
+        redo +
+        review +
+        (other || upcoming ? homeLink : link('tab:practice', 'К практике')),
+    )
+  }
   if (r.pendingRule)
-    return (
-      front(r) +
-      `<div class="finish">${mini('book-open', 'violet', 36)}
-    <h1>Осталось закрепить правило</h1><p>Остальная часть урока сохранена. Ответьте на вопрос по правилу здесь или позже в разделе «Практика».</p>
-    ${primary('redo', 'Разобрать ошибки', 'rotate-ccw')}${link('tab:home', 'Сделать перерыв')}</div>`
+    return result(
+      'Осталось закрепить правило',
+      '<p>Остальные задания сохранены. Исправьте ошибку здесь или позже в разделе «Практика».</p>',
+      redo + review + homeLink,
+      false,
     )
   if (r.needsReview)
-    return (
-      front(r) +
-      `<div class="finish">${mini('heart-handshake', 'orange', 36)}
- <h1>Давайте закрепим</h1><p>Пока верно ${r.right} из ${r.count}. Слова уже в словаре. Чтобы завершить урок, ответьте верно хотя бы на половину заданий с учётом повторных попыток.</p>
- ${primary('lesson:' + l.id, 'Пройти ещё раз', 'rotate-ccw')}${link('tab:home', 'Сделать перерыв')}</div>`
+    return result(
+      'Давайте закрепим',
+      '<p>Для зачёта нужно не менее половины верных ответов с учётом повторных попыток.' +
+        (complete(s, l) ? ' Предыдущий зачёт сохранён.' : '') +
+        '</p>',
+      primary('lesson:' + l.id, 'Пройти ещё раз', 'rotate-ccw') + review + homeLink,
+      false,
     )
-  return (
-    front(r) +
-    `<div class="finish">${mini('party-popper', 'mint', 36)}
- <h1>${l ? 'Урок пройден!' : 'Готово!'}</h1><p>${esc(r.title)} · ${r.right} из ${r.count} верно</p>
- ${r.errors.length ? '<p>Вернитесь к заданиям, которые вызвали трудности.</p>' + button('redo', icon('rotate-ccw') + 'Разобрать ошибки', 'soft') : '<p>Все ответы верные. Отличная работа!</p>'}
- ${l && other ? primary('lesson:' + other.id, 'Дальше · ' + other.title) : primary('tab:home', 'На главную')}
- ${l && other ? link('tab:home', 'На главную') : link('tab:practice', 'К практике')}</div>`
+  const atEnd = l && unitReady(s, units[l.unit]) && !checked(s, units[l.unit])
+  const exam = atEnd ? units[l.unit] : null
+  const lead = exam ? primary('exam:' + exam.id, 'Пройти проверку') : action
+  const note = exam
+    ? 'Все уроки раздела «' +
+      exam.title +
+      '» пройдены. Осталась проверка. Для зачёта нужно 75% верных ответов.'
+    : mistakes
+      ? 'Задания с ошибками можно повторить.'
+      : r.errors.length
+        ? 'Ошибки исправлены.'
+        : 'Все ответы верные. Отличная работа!'
+  return result(
+    l ? 'Урок пройден!' : 'Готово!',
+    '<p>' + note + '</p>',
+    lead + redo + review + (exam || other || upcoming ? homeLink : link('tab:practice', 'К практике')),
   )
 }
 function run() {
@@ -918,8 +1184,13 @@ function run() {
         : l.alphabet
           ? 'Буквы и звуки'
           : 'Грамматика простыми словами'
-    main = `<div class="rule">${mini('book-open', 'violet')}<p>${esc(l.grammar.explain)}</p>
-  <div class="example"><strong lang="en">${esc(l.grammar.full)}</strong><small>${esc(l.grammar.translation)}</small>${audioPair(l.grammar.full)}</div></div>`
+    const sample = exampleFor(l)
+    const showExample = (a) =>
+      `<div class="studyExample"><div><strong lang="en">${esc(a.en)}</strong><small>${esc(a.ru)}</small></div>${speakButton(a.en, false, '', 'samplePlay')}${speakButton(a.en, true, '', 'samplePlay')}</div>${reading(a.en)}`
+    main = `<div class="rule"><p>${esc(l.grammar.explain)}</p>
+      <div class="models">${showExample(sample)}${showExample(l.model)}</div>
+      <div class="tip">${icon('lightbulb', 21)}<span>${esc(l.model.contrast)}</span></div>
+      </div>`
     action = primary('next', 'Попробовать')
   } else {
     switch (q.type) {
@@ -927,7 +1198,7 @@ function run() {
         title = 'Скажите по-английски'
         subtitle = 'Произнесите фразу по памяти. Микрофон не нужен.'
         main = `<div class="spoken">${mini('audio-lines', 'mint', 27)}<h2>${esc(t.ru)}</h2>
-    ${r.reveal ? '<div class="example"><strong lang="en">' + esc(t.en) + '</strong>' + audioPair(t.sound) + '</div>' : ''}</div>`
+    ${r.reveal ? '<div class="example"><strong lang="en">' + esc(t.en) + '</strong>' + reading(t.sound) + audioPair(t.sound) + '</div>' : ''}</div>`
         if (!r.reveal) action = primary('reveal', 'Сверить с образцом', 'volume-2')
         else if (!res)
           action =
@@ -939,7 +1210,7 @@ function run() {
       }
       case 'read':
         title = letter ? 'Как называется буква?' : 'Что это значит?'
-        main = `<div class="prompt"><h2 lang="en">${esc(t.en)}</h2>${speakButton(t.sound)}</div>`
+        main = `<div class="prompt"><h2 lang="en">${esc(t.en)}</h2>${speakButton(t.sound)}</div>${!letter && !res ? reading(t.sound) : ''}`
         break
       case 'reverse':
         title = letter ? 'Найдите букву' : 'Как сказать по-английски?'
@@ -948,16 +1219,44 @@ function run() {
       case 'listen':
         title = letter ? 'Какая буква звучит?' : 'Что вы услышали?'
         subtitle = letter ? 'Выберите название буквы.' : 'Послушайте и выберите перевод.'
-        main = `<div class="ear">${audioPair(t.sound)}${r.reveal || res ? '<strong>' + esc(t.en) + '</strong>' : link('reveal', 'Показать текст')}</div>`
+        main = `<div class="ear">${audioPair(t.sound)}${r.reveal || res ? '<strong lang="en">' + esc(t.en) + '</strong>' + (res ? '' : reading(t.sound)) : link('reveal', 'Показать текст')}</div>`
         break
+      case 'story': {
+        title = 'Прочитайте и ответьте'
+        subtitle = 'Сначала попробуйте понять общий смысл.'
+        main = `<div class="passage"><p lang="en">${esc(l.story.text)}</p>${audioPair(d.sound)}</div><h2 class="storyAsk">${esc(l.story.question)}</h2>`
+        break
+      }
+      case 'write': {
+        title = 'Напишите по-английски'
+        subtitle =
+          'Вспомните фразу из урока. В конце можно не ставить точку. Нужна подсказка? Нажмите «Собрать из слов».'
+        const order = r.order || []
+        main = `<h2 class="writingPrompt">${esc(l.model.ru)}</h2>`
+        if (r.bank) {
+          main += `<div class="built">${order.length ? order.map((n, j) => button('untoken:' + j, esc(d.parts[n]), 'token', res ? 'disabled' : '')).join('') : '<small>Выберите слова по порядку</small>'}</div>
+            <div class="parts">${d.options.map((n) => button('token:' + n, esc(d.parts[n]), 'token ' + (order.includes(n) ? 'used' : ''), res || order.includes(n) ? 'disabled' : '')).join('')}</div>`
+        } else
+          main += `<input id="writing" class="writing" type="text" aria-label="Ваш ответ по-английски" placeholder="Ваш ответ" lang="en" maxlength="160" autocapitalize="sentences" autocomplete="off" spellcheck="false" autocorrect="off" value="${esc(r.typed || '')}" ${res ? 'disabled' : ''}>`
+        if (!res) {
+          main +=
+            '<div class="writingTools">' +
+            button('bank', r.bank ? 'Ввести с клавиатуры' : 'Собрать из слов', 'link') +
+            link('skip', 'Не знаю') +
+            '</div>'
+          const ready = r.bank ? order.length === d.parts.length : r.typed?.trim()
+          action = primary('check', 'Проверить', 'check', ready ? '' : 'disabled')
+        }
+        break
+      }
       case 'gap':
         title = 'Заполните пропуск'
-        main = `<div class="gap"><h2>${esc(l.grammar.gap).replace('___', '<em>' + (res ? esc(d.answer) : '…') + '</em>')}</h2><p>${l.grammar.translation}</p></div>`
+        main = `<div class="gap"><h2>${esc(d.gap).replace('___', '<em>' + (res ? esc(d.answer) : '…') + '</em>')}</h2><p>${esc(d.translation)}</p></div>`
         break
       case 'dialog':
         title = l.alphabet ? 'Прочитайте слово' : 'Что ответите?'
         subtitle = l.scene.situation
-        main = `<div class="dialogue">${mini('user-round', 'violet')}<div><b lang="en">${esc(l.scene.line)}</b><small>${esc(l.scene.meaning)}</small></div>${speakButton(l.scene.line)}</div>`
+        main = `<div class="dialogue">${mini('user-round', 'violet')}<div><b lang="en">${esc(l.scene.line)}</b>${reading(l.scene.line)}<small>${esc(l.scene.meaning)}</small></div>${speakButton(l.scene.line)}</div>`
         break
       case 'order': {
         title = 'Соберите фразу'
@@ -969,7 +1268,7 @@ function run() {
         break
       }
     }
-    if (!['order', 'speak'].includes(q.type)) {
+    if (!['write', 'order', 'speak'].includes(q.type)) {
       const canHear = ['dialog', 'reverse'].includes(q.type)
       main +=
         '<div class="answers">' +
@@ -1006,14 +1305,22 @@ function run() {
               : 'Вернёмся к этой фразе ещё раз.') +
           '</p>'
       else
-        main += `<div class="feedback ${res.ok ? 'right' : 'retry'}" role="status"><div class="between"><b>${res.ok ? 'Верно!' : res.choice === null ? 'Запомним вместе' : 'Правильный ответ'}</b>${speakButton(d.sound)}</div><strong>${esc(d.full)}</strong><p>${esc(d.help)}</p></div>`
-      action = primary('next', r.i === r.steps.length - 1 ? 'Завершить' : 'Дальше')
+        main += `<div class="feedback ${res.ok ? 'right' : 'retry'}" role="status"><div class="between"><b>${res.ok ? 'Верно!' : res.choice === null ? 'Запомним вместе' : q.type === 'write' ? 'Вариант из урока' : 'Правильный ответ'}</b>${speakButton(d.sound)}</div><strong>${esc(d.full)}</strong>${q.type === 'story' ? '<p lang="en">' + esc(d.help) + '</p>' + reading(d.sound) : reading(d.sound) + '<p>' + esc(d.help) + '</p>'}</div>`
+      action = primary('next', r.i === r.steps.length - 1 ? 'К итогам' : 'Дальше')
     }
   }
+  const history = r.i
+    ? button(
+        'history',
+        icon('chevron-left', 19) + '<span>Назад</span>',
+        'soft historyBack',
+        'aria-label="Назад к пройденному"',
+      )
+    : ''
   return (
     front(r) +
-    `<div class="runBody"><div class="runQuestion" aria-live="polite">${q.retry || q.review ? '<span class="badge">' + (q.retry ? 'Ещё раз' : 'Повторение') + '</span>' : ''}<h1>${title}</h1>${subtitle ? '<p>' + esc(subtitle) + '</p>' : ''}</div>
- ${block('', main, 'workcard')}<div class="stick">${action}</div></div>`
+    `<div class="runBody"><div class="runQuestion" aria-live="polite">${r.exam ? '<span class="badge">Проверка · нужно ' + r.pass + ' из ' + r.steps.length + '</span>' : q.retry || q.review ? '<span class="badge">' + (q.retry ? 'Ещё раз' : 'Повторение') + '</span>' : ''}<h1>${title}</h1>${subtitle ? '<p>' + esc(subtitle) + '</p>' : ''}</div>
+ ${block('', main, 'workcard')}<div class="stick">${history}${action}</div></div>`
   )
 }
 function download(snapshot, name) {
@@ -1025,9 +1332,9 @@ function download(snapshot, name) {
 }
 function summary(copy) {
   const lessons = planLessons(copy).filter((l) => complete(copy, l)).length
-  const active = copy.resume[copy.mode],
-    run = copy.runs[copy.mode + '-' + active]
-  const step = run && !run.finished ? ' · «' + esc(run.title) + '», шаг ' + (run.i + 1) : ''
+  const { lesson, unit } = destination(copy)
+  const run = unit ? copy.runs[checkKey(copy, unit)] : lesson && copy.runs[copy.mode + '-' + lesson.id]
+  const step = inProgress(run) ? ' · «' + esc(run.title) + '», шаг ' + (run.i + 1) : ''
   const time = new Date(copy.modified).toLocaleString('ru-RU', {
     day: 'numeric',
     month: 'short',
@@ -1099,6 +1406,10 @@ function showConflict() {
 function incoming() {
   if (!s || store.choices.length) return
   normalizeProgress(s)
+  if (dialog?.historyIndex != null) {
+    stopAudio()
+    dialog = null
+  }
   if ($('#conflicts')) {
     $('#conflicts').remove()
     dialog = null
@@ -1118,6 +1429,7 @@ function incoming() {
   }
   if (view === 'words' && $('#search') === document.activeElement) {
     $('#list').innerHTML = wordList()
+    prepareAudio()
     return
   }
   render(true)
@@ -1125,29 +1437,59 @@ function incoming() {
 function save() {
   store.save()
 }
-function stopAudio() {
-  playing++
-  if (activeAudio) {
-    activeAudio.pause()
-    activeAudio = null
+const {
+  play,
+  prepare,
+  stop: stopAudio,
+} = createPlayer(audioData, () => {
+  const text = 'Не удалось включить звук. Попробуйте ещё раз.'
+  const flash = $('dialog .flash')
+  if (!flash) return message(text)
+  const error = document.createElement('small')
+  error.className = 'audioError'
+  error.setAttribute('role', 'status')
+  error.textContent = text
+  flash.querySelector('.audioPair').after(error)
+})
+const prepareButton = (el) => prepare(decodeURIComponent(el.dataset.act.slice(6)))
+const nearby =
+  typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting && entry.target.isConnected) {
+              prepareButton(entry.target)
+              nearby.unobserve(entry.target)
+            }
+          }
+        },
+        { rootMargin: '120px' },
+      )
+    : null
+function prepareAudio() {
+  nearby?.disconnect()
+  if (dialog) {
+    for (const el of root.querySelectorAll('dialog .sound')) prepareButton(el)
+    return
   }
-  document.querySelectorAll('.playing').forEach((el) => el.classList.remove('playing'))
-}
-function play(el, text) {
-  stopAudio()
-  const id = playing
-  const audio = new Audio(audioData[text])
-  activeAudio = audio
-  audio.playbackRate = Number(el.dataset.speed)
-  el.classList.add('playing')
-  audio.onended = () => {
-    if (id === playing) stopAudio()
+  if (view === 'words' && nearby) {
+    for (const el of root.querySelectorAll('#list .sound')) nearby.observe(el)
+    return
   }
-  audio.play().catch(() => {
-    if (id !== playing) return
-    stopAudio()
-    message('Не удалось включить звук. Можно воспользоваться текстом.')
-  })
+  for (const el of [...root.querySelectorAll('.sound')].slice(0, 10)) prepareButton(el)
+  const lessonId = view === 'home' ? $('.hero [data-act^="lesson:"]')?.dataset.act.slice(7) : null
+  const run = view === 'run' ? currentRun() : lessonId && s.runs[s.mode + '-' + lessonId]
+  if (run && !run.finished) {
+    for (const step of run.steps.slice(run.i, run.i + 4)) {
+      const term = cards[step.id]
+      const lesson = byId[term?.lesson || step.id]
+      prepare(term?.sound || detail(step).sound)
+      if (step.type === 'rule' && lesson.model) prepare(lesson.model.en)
+      if (step.type === 'dialog') prepare(lesson.scene.line)
+    }
+  } else if (lessonId) {
+    for (const term of byId[lessonId].terms.slice(0, 3)) prepare(term.sound)
+  }
 }
 function updateStatus(value) {
   status = value
@@ -1189,6 +1531,7 @@ function render(keep = false) {
   if (expanded.length) root.querySelectorAll('details').forEach((el, i) => (el.open = expanded[i]))
   updateStatus(status)
   if (dialog) openModal()
+  prepareAudio()
   if (tg?.BackButton) {
     if (!previous.length && !dialog) tg.BackButton.hide()
     else tg.BackButton.show()
@@ -1256,7 +1599,7 @@ function back() {
     s.test = null
     save()
   }
-  if (view === 'run' && currentRun()?.finished) {
+  if (view === 'run' && (currentRun()?.finished || currentRun()?.settled)) {
     delete s.runs[runKey]
     save()
   }
@@ -1265,16 +1608,26 @@ function back() {
   render()
   window.scrollTo(0, prev?.y || 0)
 }
-function lesson(id) {
-  const l = byId[id]
-  if (!l || !path(s).includes(l)) return
+function beginRun(key, make, reset = false) {
   if (view === 'run' && currentRun()?.finished) delete s.runs[runKey]
-  runKey = s.mode + '-' + id
-  if (!s.runs[runKey] || s.runs[runKey].finished) s.runs[runKey] = courseRun(s, l)
-  s.resume[s.mode] = id
+  runKey = key
+  if (reset || !inProgress(s.runs[key])) s.runs[key] = make()
   save()
   if (view === 'run') render()
   else go('run')
+}
+function lesson(id) {
+  const l = byId[id]
+  if (!l || !path(s).includes(l)) return
+  const replay = complete(s, l)
+  if (!replay) s.resume[s.mode] = id
+  const key = s.mode + '-' + id
+  beginRun(key, () => ({ ...courseRun(s, l), replay }), replay && !s.runs[key]?.replay)
+}
+function exam(id) {
+  const u = units.find((unit) => unit.id === id)
+  if (!u || !unitReady(s, u)) return
+  beginRun(checkKey(s, u), () => examRun(s, u))
 }
 function check(index) {
   const r = currentRun(),
@@ -1286,10 +1639,17 @@ function check(index) {
       ? null
       : q.type === 'speak'
         ? d.answer
-        : q.type === 'order'
-          ? (r.order || []).map((i) => d.parts[i]).join(' ')
-          : d.options[index]
-  mark(s, r, answer === d.answer, answer)
+        : q.type === 'write' && !r.bank
+          ? (r.typed || '').trim()
+          : q.type === 'order' || q.type === 'write'
+            ? (r.order || []).map((i) => d.parts[i]).join(' ')
+            : d.options[index]
+  mark(
+    s,
+    r,
+    q.type === 'write' && answer !== null ? checkWriting(answer, d.answer) : answer === d.answer,
+    answer,
+  )
   save()
   render(true)
   const feedback = $('.feedback, .selfnote')
@@ -1312,6 +1672,7 @@ function setMode() {
   const changed =
     editing && (draft.track !== s.custom[id].track || draft.features.join() !== s.custom[id].features.join())
   draft.name = name
+  if (changed) snapshotCredits(s)
   s.custom[id] = draft
   if (changed) {
     for (const key of Object.keys(s.runs)) {
@@ -1363,6 +1724,16 @@ async function restore(file) {
       )
         throw Error()
     }
+    for (const [k, d] of Object.entries(n.rules || {}))
+      if (
+        !byId[k]?.grammar ||
+        !Number.isInteger(d.stage) ||
+        d.stage < 0 ||
+        d.stage > 6 ||
+        typeof d.due !== 'string' ||
+        !Number.isInteger(d.miss)
+      )
+        throw Error()
     for (const [k, d] of Object.entries(n.words))
       if (
         !Object.hasOwn(cards, k) ||
@@ -1396,13 +1767,26 @@ async function restore(file) {
       )
         throw Error()
       if (r.order && !r.order.every((x) => Number.isSafeInteger(x))) throw Error()
+      if (r.typed != null && (typeof r.typed !== 'string' || r.typed.length > 160)) throw Error()
+      if (r.exam && (!units.some((u) => u.id === r.exam) || r.pass !== Math.ceil(r.steps.length * 0.75)))
+        throw Error()
       for (const q of r.steps) {
         if (
-          !['card', 'rule', 'order', 'speak', 'gap', 'dialog', 'read', 'reverse', 'listen'].includes(
-            q.type,
-          ) ||
+          ![
+            'card',
+            'rule',
+            'order',
+            'speak',
+            'gap',
+            'dialog',
+            'read',
+            'reverse',
+            'listen',
+            'story',
+            'write',
+          ].includes(q.type) ||
           !Number.isFinite(q.seed) ||
-          !Object.hasOwn(['rule', 'gap'].includes(q.type) ? byId : cards, q.id)
+          !Object.hasOwn(['rule', 'gap', 'story', 'write'].includes(q.type) ? byId : cards, q.id)
         )
           throw Error()
         detail(q)
@@ -1420,14 +1804,27 @@ async function restore(file) {
     for (const [key, q] of Object.entries(n.mistakes)) {
       if (
         key !== q.type + ':' + q.id ||
-        !['gap', 'read', 'reverse', 'dialog', 'listen', 'speak', 'order'].includes(q.type)
+        !['gap', 'read', 'reverse', 'dialog', 'listen', 'speak', 'order', 'story', 'write'].includes(q.type)
       )
         throw Error()
-      if (q.type === 'gap' ? !byId[q.id]?.grammar : !Object.hasOwn(cards, q.id)) throw Error()
+      if (['gap', 'story', 'write'].includes(q.type) ? !byId[q.id]?.grammar : !Object.hasOwn(cards, q.id))
+        throw Error()
     }
     for (const key of Object.keys(n.pendingRules)) if (!byId[key]?.grammar) throw Error()
     for (const ids of Object.values(n.starSeen))
       if (!Array.isArray(ids) || ids.some((k) => !Object.hasOwn(cards, k))) throw Error()
+    for (const key of ['checks', 'credits', 'failed', 'rules'])
+      if (!n[key] || typeof n[key] !== 'object' || Array.isArray(n[key])) throw Error()
+    for (const ids of Object.values(n.credits))
+      if (!Array.isArray(ids) || ids.some((id) => !Object.hasOwn(byId, id))) throw Error()
+    for (const group of Object.values(n.checks))
+      if (
+        !group ||
+        typeof group !== 'object' ||
+        Array.isArray(group) ||
+        Object.keys(group).some((id) => !units.some((u) => u.id === id) || group[id] !== true)
+      )
+        throw Error()
     imported = n
     modal(
       'Загрузить копию?',
@@ -1443,6 +1840,7 @@ function tick() {
   const now = Date.now()
   if (
     view === 'run' &&
+    !dialog &&
     s &&
     !document.hidden &&
     !currentRun()?.finished &&
@@ -1466,6 +1864,8 @@ function tick() {
 function click(el) {
   const [a, k, arg] = el.dataset.act.split(':')
   if (a === 'sound') {
+    $('dialog .audioError')?.remove()
+    toast.classList.remove('show')
     play(el, decodeURIComponent(k))
     return
   }
@@ -1525,6 +1925,9 @@ function click(el) {
       delete s.custom[editing]
       delete s.resume[editing]
       delete s.starSeen[editing]
+      delete s.checks[editing]
+      delete s.credits[editing]
+      for (const id of Object.keys(s.failed)) if (id.startsWith(editing + '-')) delete s.failed[id]
       for (const key of Object.keys(s.runs)) if (key.startsWith(editing + '-')) delete s.runs[key]
       return choose('full')
     }
@@ -1546,7 +1949,7 @@ function click(el) {
       period = period === 7 ? 30 : 7
       return render(true)
     case 'unit': {
-      const focus = lessonUnit ?? next(s)?.unit ?? path(s)[0].unit
+      const focus = openUnit()
       lessonUnit = focus === +k ? -1 : +k
       render(true)
       const current = $('[data-act="unit:' + k + '"]')
@@ -1559,6 +1962,16 @@ function click(el) {
     }
     case 'lesson':
       return lesson(k)
+    case 'conversation':
+      return conversation(k)
+    case 'exam':
+      return exam(k)
+    case 'bank': {
+      const r = currentRun()
+      r.bank = !r.bank
+      save()
+      return render(true)
+    }
     case 'drill':
       return drill(k)
     case 'test': {
@@ -1593,9 +2006,12 @@ function click(el) {
       if (!s.words[k]) s.words[k] = { stage: 0, due: day(), miss: 0 }
       s.favorites = s.favorites.includes(k) ? s.favorites.filter((x) => x !== k) : [...s.favorites, k]
       save()
+      if (dialog?.historyIndex != null) return showHistory(dialog.historyIndex)
       if (dialog) dialog.content = cardContent(cards[k])
       return render(true)
     }
+    case 'history':
+      return showHistory(k == null ? undefined : Number(k))
     case 'card':
       return modal(byId[cards[k].lesson].title, cardContent(cards[k]))
     case 'reveal':
@@ -1619,10 +2035,6 @@ function click(el) {
     case 'next': {
       const r = currentRun()
       advance(s, r)
-      if (r.finished && r.lesson) {
-        if (r.needsReview) s.resume[s.mode] = r.lesson
-        else delete s.resume[s.mode]
-      }
       save()
       return render()
     }
@@ -1661,9 +2073,18 @@ root.addEventListener('click', (event) => {
   }
 })
 root.addEventListener('input', (e) => {
+  if (e.target.id === 'writing') {
+    const r = currentRun()
+    if (r && !r.result) {
+      r.typed = e.target.value
+      $('.stick [data-act="check"]').disabled = !r.typed.trim()
+      save()
+    }
+  }
   if (e.target.id === 'search') {
     query = e.target.value
     $('#list').innerHTML = wordList()
+    prepareAudio()
   }
   if (e.target.id === 'name') draft.name = e.target.value
 })
@@ -1672,9 +2093,14 @@ root.addEventListener('change', (e) => {
   if (e.target.id === 'group') {
     group = e.target.value
     $('#list').innerHTML = wordList()
+    prepareAudio()
   }
 })
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id === 'writing' && !e.isComposing && !dialog && e.target.value.trim()) {
+    e.preventDefault()
+    $('.stick [data-act="check"]')?.click()
+  }
   if (e.key === 'Escape' && !dialog && !store?.choices.length && previous.length) back()
 })
 async function boot() {

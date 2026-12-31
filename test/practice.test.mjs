@@ -102,10 +102,10 @@ test('all favorites rotate in groups of up to eight, with saved progress', () =>
     assert.deepEqual(favoriteBatch(s, ids), ids.slice(0, 8))
   }
 })
-test('a route starting at A1 counts only 32 lessons and retains optional basics', () => {
+test('a route starting at A1 counts only 68 lessons and retains optional basics', () => {
   const s = blank()
   s.start = 'A1'
-  assert.equal(planLessons(s).length, 32)
+  assert.equal(planLessons(s).length, 68)
   for (const l of planLessons(s)) play(s, courseRun(s, l))
   assert(!next(s))
   assert.equal(complete(s, byId.hello), false)

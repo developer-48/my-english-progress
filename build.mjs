@@ -44,7 +44,18 @@ const voice = Object.fromEntries(
     return [text, dest]
   }),
 )
-const icon = (path, type) => 'data:image/' + type + ';base64,' + fs.readFileSync(path).toString('base64')
+const dataUrl = (path, type) => 'data:' + type + ';base64,' + fs.readFileSync(path).toString('base64')
+// First encounters are available at first paint, even before a network preload can finish.
+const starters = new Set(['hello-0', 'hello-2', 'hello-1', 'from-0', 'airport-0'])
+const audioSources = (offline) =>
+  JSON.stringify(
+    Object.fromEntries(
+      Object.entries(voice).map(([text, path]) => [
+        text,
+        offline || starters.has(sounds[text]) ? dataUrl(path, 'audio/mpeg') : path + '?v=020',
+      ]),
+    ),
+  )
 const preview = `<meta property="og:type" content="website">
 <meta property="og:title" content="Мой английский">
 <meta property="og:description" content="Английский с нуля до A1, разговорный курс и фразы для поездок. Объяснения на русском.">
@@ -56,8 +67,8 @@ const shell = (offline = false) => `<!DOCTYPE html><html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f5f7fe"><meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">
 <title>Мой английский</title>
-<link rel="icon" type="image/svg+xml" href="${offline ? icon('media/icon.svg', 'svg+xml') : 'media/icon.svg'}">
-<link rel="apple-touch-icon" sizes="180x180" href="${offline ? icon('media/icon.png', 'png') : 'media/icon.png'}">
+<link rel="icon" type="image/svg+xml" href="${offline ? dataUrl('media/icon.svg', 'image/svg+xml') : 'media/icon.svg'}">
+<link rel="apple-touch-icon" sizes="180x180" href="${offline ? dataUrl('media/icon.png', 'image/png') : 'media/icon.png'}">
 ${offline ? '' : preview}
 <style>${sheet}\n${read('src/style.css')}</style>
 </head><body><main id="app"><div class="loading" role="status">Открываем уроки…</div></main><div role="status" id="toast"></div><script>
@@ -65,20 +76,11 @@ const iconsData=${JSON.stringify(icons)},audioData=__SOUNDS__;
 ${code.replace(/<\/script/gi, '<\\/script')}</script><!--${licenses.replaceAll('--', '==')}--></body></html>`
 fs.writeFileSync(
   'index.html',
-  shell().replace('__SOUNDS__', () => JSON.stringify(voice)),
+  shell().replace('__SOUNDS__', () => audioSources(false)),
 )
 if (process.argv[2])
   fs.writeFileSync(
     process.argv[2],
-    shell(true).replace('__SOUNDS__', () =>
-      JSON.stringify(
-        Object.fromEntries(
-          Object.entries(voice).map(([t, file]) => [
-            t,
-            'data:audio/mpeg;base64,' + fs.readFileSync(file).toString('base64'),
-          ]),
-        ),
-      ),
-    ),
+    shell(true).replace('__SOUNDS__', () => audioSources(true)),
   )
 console.log(Object.keys(voice).length, 'recordings')
