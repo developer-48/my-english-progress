@@ -44,22 +44,33 @@ const voice = Object.fromEntries(
     return [text, dest]
   }),
 )
-const shell = `<!DOCTYPE html><html lang="ru"><head>
+const icon = (path, type) => 'data:image/' + type + ';base64,' + fs.readFileSync(path).toString('base64')
+const preview = `<meta property="og:type" content="website">
+<meta property="og:title" content="Мой английский">
+<meta property="og:description" content="Английский с нуля до A1, разговорный курс и фразы для поездок. Объяснения на русском.">
+<meta property="og:image" content="https://developer-48.github.io/my-english-progress/media/preview.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Мой английский. От первых слов до A1. Лондонский автобус у Биг-Бена.">
+<meta name="twitter:card" content="summary_large_image">`
+const shell = (offline = false) => `<!DOCTYPE html><html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f5f7fe"><meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">
-<title>Мой английский</title><link rel="icon" href="data:,">
+<title>Мой английский</title>
+<link rel="icon" type="image/svg+xml" href="${offline ? icon('media/icon.svg', 'svg+xml') : 'media/icon.svg'}">
+<link rel="apple-touch-icon" sizes="180x180" href="${offline ? icon('media/icon.png', 'png') : 'media/icon.png'}">
+${offline ? '' : preview}
 <style>${sheet}\n${read('src/style.css')}</style>
 </head><body><main id="app"><div class="loading" role="status">Открываем уроки…</div></main><div role="status" id="toast"></div><script>
 const iconsData=${JSON.stringify(icons)},audioData=__SOUNDS__;
 ${code.replace(/<\/script/gi, '<\\/script')}</script><!--${licenses.replaceAll('--', '==')}--></body></html>`
 fs.writeFileSync(
   'index.html',
-  shell.replace('__SOUNDS__', () => JSON.stringify(voice)),
+  shell().replace('__SOUNDS__', () => JSON.stringify(voice)),
 )
 if (process.argv[2])
   fs.writeFileSync(
     process.argv[2],
-    shell.replace('__SOUNDS__', () =>
+    shell(true).replace('__SOUNDS__', () =>
       JSON.stringify(
         Object.fromEntries(
           Object.entries(voice).map(([t, file]) => [
