@@ -457,8 +457,94 @@ nav .selected,
   line-height: 1.48;
   margin-top: 12px;
 }
-.intro .pagehead {
-  margin-bottom: 30px;
+.start .intro .pagehead {
+  margin-bottom: 0;
+}
+.guideLink {
+  gap: 7px;
+}
+.intro .guideLink {
+  margin: 3px 0 10px;
+}
+.dashboard .guideLink {
+  display: flex;
+  margin: 4px auto -12px;
+}
+.guideSteps {
+  counter-reset: step;
+  list-style: none;
+  margin: 0;
+}
+.guideSteps li {
+  display: flex;
+  gap: 14px;
+  counter-increment: step;
+}
+.guideSteps li::before {
+  content: counter(step);
+  flex: 0 0 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: var(--bluebg);
+  color: var(--blue);
+  font-weight: 720;
+  border-radius: 50%;
+}
+.guideSteps li + li {
+  margin-top: 21px;
+}
+.guideSteps h2 {
+  margin: 4px 0 7px;
+}
+.guideSample {
+  margin-top: 12px;
+  background: var(--bg);
+  border-radius: 18px;
+  text-align: center;
+  padding: 14px 8px;
+}
+.guideSample b {
+  font-size: 22px;
+  margin-right: 5px;
+}
+.guideSample .audioPair {
+  margin-top: 10px;
+}
+.guide > .primary {
+  width: 100%;
+}
+.guideQuestions {
+  margin-top: 24px;
+}
+.guideQuestions details {
+  border-bottom: 1px solid var(--line);
+}
+.guideQuestions summary {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+  font-weight: 600;
+  padding: 14px 0;
+  cursor: pointer;
+}
+.guideQuestions summary::-webkit-details-marker {
+  display: none;
+}
+.guideQuestions summary svg {
+  color: var(--blue);
+}
+.guideQuestions details[open] svg {
+  transform: rotate(180deg);
+}
+.guideQuestions details p {
+  padding-bottom: 16px;
+}
+.guideQuestions .storage {
+  margin: 14px 0 0;
+  font-size: 14px;
 }
 .choices {
   display: grid;
@@ -1311,8 +1397,11 @@ nav .selected,
     max-width: 480px;
   }
   .intro .pagehead {
-    margin-bottom: 19px;
     text-align: center;
+  }
+  .intro .guideLink {
+    display: flex;
+    margin: 0 auto 5px;
   }
   .intro .pagehead p {
     font-size: 16px;
@@ -1708,9 +1797,6 @@ nav .selected,
     font-size: 13px;
     padding: 10px;
   }
-  .intro .pagehead {
-    margin-bottom: 14px;
-  }
   .intro h1 {
     font-size: 29px;
   }
@@ -1737,6 +1823,34 @@ nav .selected,
   .grid .between h2,
   .block h2 {
     font-size: 19px;
+  }
+}
+@media (max-width: 660px) {
+  .guide p,
+  .guideQuestions summary {
+    font-size: 15px;
+  }
+  .guideSteps li {
+    gap: 10px;
+  }
+  .guideSteps li::before {
+    flex-basis: 27px;
+    height: 27px;
+    font-size: 14px;
+  }
+  .guideSteps h2 {
+    font-size: 18px;
+    margin-top: 3px;
+  }
+  .guideSample {
+    margin-left: -37px;
+  }
+  .guideSample .sound {
+    padding-inline: 9px;
+    gap: 5px;
+  }
+  .guideSample .audioPair {
+    gap: 6px;
   }
 }
 @media (max-height: 700px) and (max-width: 820px) {

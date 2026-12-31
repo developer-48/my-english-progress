@@ -171,10 +171,12 @@ function header() {
  ${main ? '<nav aria-label="Разделы">' + tabs() + '</nav>' : ''}
  <div class="controls">${themeButton()}${main ? round('settings', 'settings-2', 'Настройки') : ''}</div></header>`
 }
+const guideLink = () => button('guide', icon('circle-question-mark', 19) + 'Как заниматься', 'link guideLink')
 function welcome() {
   return `<div class="start">
  <div class="scene">${london()}</div>
- <div class="intro">${heading('С чего начнём?', 'Выберите формат занятий. Его можно менять в любое время.')}
+ <div class="intro">${heading('С чего начнём?', 'Английский с нуля до A1. Выберите курс и учитесь говорить с первого урока.')}
+ ${guideLink()}
  ${s.level ? '<div class="placementNote">Оценка · ' + s.level + '<span>Старт с ' + s.start + '</span>' + (s.level !== 'A0' ? link('startLevel', s.start === 'A1' ? 'Начать с нуля' : 'Начать с A1') : '') + '</div>' : ''}
  <div class="choices">${Object.entries(modes)
    .map(([id, [ic, c, t, d]]) =>
@@ -290,6 +292,7 @@ function home() {
  <section class="hero"><div class="heroCopy"><span class="badge">${l ? description(l) : advanced ? 'Все уроки маршрута пройдены' : 'Все уроки пройдены'}</span><h2>${l ? l.title : advanced ? 'Маршрут A1 завершён!' : 'Курс завершён!'}</h2><p>${r ? 'Шаг ' + (r.i + 1) + ' из ' + r.steps.length : l ? l.goal : advanced ? 'Основы A0 доступны в разделе «Курс».' : 'Поддерживайте навыки в практике.'}</p>
  ${l ? primary('lesson:' + l.id, r ? 'Продолжить' : s.done[l.id] ? 'Дополнить урок' : 'Начать урок', 'play') : primary('tab:practice', 'К практике')}</div>
  <div class="heroPic">${london(true)}</div></section>
+ ${guideLink()}
  ${travel(s) ? block('', row('tab:words', 'book-audio', 'orange', 'Разговорник', '48 фраз с озвучкой и поиском'), 'single quick') : ''}
  <div class="grid">${profile(s)
    .widgets.map((k) => blocks[k]())
@@ -338,6 +341,51 @@ const speakButton = (sentence, slow = false, caption = '', type = '') =>
   )
 const audioPair = (text) =>
   `<div class="audioPair">${speakButton(text, false, 'Слушать', 'listenBtn')}${speakButton(text, true, 'Медленно', 'slow')}</div>`
+function guide() {
+  const sample = cards['hello-0']
+  const origin = previous.at(-1)?.view
+  const exit = {
+    settings: 'Вернуться в настройки',
+    test: 'Вернуться к тесту',
+    home: 'К занятиям',
+    welcome: 'Выбрать курс',
+  }[origin]
+  const step = (title, body, extra = '') =>
+    `<li><div><h2>${title}</h2><p>${body}</p>${extra}</div></li>`
+  const question = (title, body) =>
+    `<details><summary>${title}${icon('chevron-down', 18)}</summary><p>${body}</p></details>`
+  const start = s.started
+    ? 'На экране «Сегодня» нажмите «Начать урок» или «Продолжить». Выбрать другую тему можно во вкладке «Курс».'
+    : s.start === 'A1'
+      ? 'Выберите «С грамматикой · от A1». Если хотите повторить основы, сначала нажмите «Начать с нуля». Затем на экране «Сегодня» нажмите «Начать урок».'
+      : 'Впервые учите английский? Выберите «С нуля с грамматикой». На экране «Сегодня» нажмите «Начать урок».'
+  return (
+    heading('Как заниматься', 'Научитесь знакомиться, заказывать еду и спрашивать дорогу. Объяснения на русском.') +
+    `<ol class="guideSteps block">
+     ${step(s.started ? 'Откройте урок' : 'Выберите курс', start)}
+     ${step(
+       'Послушайте и повторите',
+       'Нажмите «Слушать» и повторите вслух. Трудно разобрать слово? Нажмите «Медленно».',
+       `<div class="guideSample"><b lang="en">${esc(sample.en)}</b> ${esc(sample.ru)}<small>Примерно «хэло́у»</small>${audioPair(sample.sound)}</div>`,
+     )}
+     ${step('Проверьте себя', 'В уроке нажмите «Дальше». Когда появится вопрос, выберите ответ. Если ошибётесь, увидите подсказку.')}
+    </ol>` +
+    primary('back', exit || 'Назад') +
+    block(
+      'Частые вопросы',
+      question('Как открыть уроки в Telegram?', 'Нажмите «Учиться» внизу чата или «Открыть приложение» в профиле бота. Если уже нажали «Старт», ждать сообщения не нужно. Все занятия проходят в приложении.') +
+        question('Какой курс выбрать?', '«С нуля с грамматикой» знакомит с буквами, словами и правилами. В разговорном курсе вы слушаете фразы и отвечаете собеседнику. Для путешествий есть курс «Английский в поездке» и разговорник с 48 фразами для 12 ситуаций.') +
+        question('Нужно ли проходить тест?', 'Нет. Если уже знаете несколько слов, нажмите «Определить уровень» при первом входе или «Проверить уровень» в настройках. Если сомневаетесь, выбирайте «Не знаю».') +
+        question('Как проверить произношение?', 'В задании «Скажите по-английски» произнесите фразу и нажмите «Сверить с образцом». Сравните с записью и выберите «Получилось» или «Ещё раз». Микрофон не нужен.') +
+        question('Где повторять слова и ошибки?', 'Откройте «Практику». Когда появятся задания с ошибками, выберите «Работа над ошибками». Результаты занятий можно посмотреть во вкладке «Прогресс».') +
+        question('Как сменить режим или поставить цель?', 'На экране «Сегодня» нажмите на название режима. Чтобы выбрать задания или установить цель на день, откройте настройки в правом верхнем углу.') +
+        question('Как продолжить с того же шага?', 'Нажмите крестик вверху урока. Чтобы вернуться, нажмите «Продолжить» на экране «Сегодня» в том же режиме. Прерванный урок также можно найти во вкладке «Курс».') +
+        question('Как перейти на другое устройство?', 'В Telegram откройте «Настройки» → «Мой прогресс». Дождитесь сообщения «Прогресс сохранён в Telegram» и откройте приложение на другом устройстве под тем же аккаунтом. В браузере сохраните копию в настройках и загрузите её на другом устройстве. Загрузка заменит текущий прогресс после подтверждения.') +
+        '<p class="storage" role="status">' + statusText[status] + '</p>',
+      'guideQuestions',
+    )
+  )
+}
 const favButton = (id) =>
   round(
     'star:' + id,
@@ -624,7 +672,8 @@ function settings() {
     heading('Настройки') +
     block(
       'Обучение',
-      row('modes', 'sliders-horizontal', 'blue', 'Режим', getTitle(s.mode)) +
+      row('guide', 'circle-question-mark', 'mint', 'Как заниматься', 'Инструкция и ответы на вопросы') +
+        row('modes', 'sliders-horizontal', 'blue', 'Режим', getTitle(s.mode)) +
         row('edit', 'layout-grid', 'violet', 'Состав режима', 'Задания, главная и статистика') +
         row('goal', 'target', 'mint', 'Цель на день', goalLabel(s.goal)) +
         row(
@@ -642,7 +691,7 @@ function settings() {
     ) +
     block(
       'Мой прогресс',
-      `<p class="storage">${statusText[status]}</p><small>Версия 0.1.1</small>` +
+      `<p class="storage">${statusText[status]}</p><small>Версия 0.1.2</small>` +
         row('export', 'download', 'blue', 'Сохранить копию', 'Файл с прогрессом и режимами') +
         row('import', 'upload', 'violet', 'Загрузить копию', 'Перенести прогресс из файла') +
         store.recovery
@@ -1109,6 +1158,7 @@ function updateStatus(value) {
 }
 function render(keep = false) {
   const y = window.scrollY
+  const expanded = keep && view === 'guide' ? [...root.querySelectorAll('details')].map((el) => el.open) : []
   applyTheme()
   let markup = ''
   if ((view === 'run' && !currentRun()) || (view === 'test' && !s.test)) {
@@ -1119,6 +1169,7 @@ function render(keep = false) {
   else {
     const body = {
       welcome,
+      guide,
       home,
       course,
       words,
@@ -1135,6 +1186,7 @@ function render(keep = false) {
   }
   root.className = 'screen-' + view
   root.innerHTML = markup + '<div id="warning"></div>'
+  if (expanded.length) root.querySelectorAll('details').forEach((el, i) => (el.open = expanded[i]))
   updateStatus(status)
   if (dialog) openModal()
   if (tg?.BackButton) {
@@ -1434,6 +1486,7 @@ function click(el) {
       save()
       return render(true)
     case 'settings':
+    case 'guide':
     case 'grammar':
     case 'modes':
       return go(a)
@@ -1642,6 +1695,16 @@ async function boot() {
   if (s.test) {
     previous = [{ view, y: 0 }]
     view = 'test'
+  }
+  const params = new URLSearchParams(location.search)
+  if (
+    !store.choices.length &&
+    (tg?.initDataUnsafe?.start_param === 'help' ||
+      params.get('tgWebAppStartParam') === 'help' ||
+      params.get('guide') === '1')
+  ) {
+    previous.push({ view, y: 0 })
+    view = 'guide'
   }
   tg?.BackButton?.onClick(back)
   tg?.onEvent?.('themeChanged', () => {
